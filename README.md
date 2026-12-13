@@ -35,12 +35,12 @@ The demo uses a temporary database and an in-memory keyring. Nothing is kept whe
 
 ## Connectors
 
-| Source | How |
-| --- | --- |
-| EU banks (tested with C24 and Revolut) | PSD2 through [Enable Banking](https://enablebanking.com), with 90-day consents |
-| Trade Republic | [pytr](https://github.com/pytr-org/pytr), an unofficial client |
-| Scalable Capital | the official `sc` command line tool, read-only login |
-| TF Bank, Hanseatic Bank | you log in in a browser window, and the app reads the transactions the page loads |
+| Type | Source | How |
+| --- | --- | --- |
+| Bank accounts | C24, Revolut, and other banks available through Enable Banking | PSD2 open banking through [Enable Banking](https://enablebanking.com), with 90-day consents |
+| Credit cards | TF Bank, Hanseatic Bank | you log in in a browser window, and the app reads the transactions the page loads |
+| Brokers | Trade Republic | [pytr](https://github.com/pytr-org/pytr), an unofficial client |
+| Brokers | Scalable Capital | the official `sc` command line tool, read-only login |
 
 ## Security
 
