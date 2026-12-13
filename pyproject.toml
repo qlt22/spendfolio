@@ -1,0 +1,27 @@
+[project]
+name = "spendfolio"
+version = "0.1.0"
+description = "Local, encrypted dashboard for your real spending across all bank accounts, cards and brokers"
+readme = "README.md"
+license = "MIT"
+classifiers = ["Private :: Do Not Upload"]  # GitHub only: PyPI rejects this classifier
+requires-python = ">=3.12"
+dependencies = ["flask>=3.1", "sqlcipher3-binary>=0.6", "keyring>=25", "pytr>=0.4", "cryptography>=42", "requests>=2.31"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+cards = ["playwright>=1.45"]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["app", "card_sync", "categorize", "db", "enable_banking", "scalable_sync", "sync_common", "tr_sync"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["E731"]  # short lambdas are fine here

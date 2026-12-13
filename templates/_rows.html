@@ -1,0 +1,23 @@
+{% for r in rows %}
+{% if days and (loop.first or loop.previtem.date != r.date) %}<tr class="day" data-day="{{ r.date }}"><td colspan="3">{{ r.date | daylong }}</td></tr>{% endif %}
+{% set cur = r.currency or 'EUR' %}
+{% set counts = 'Counts as ' ~ (r.spend_cents | eur) ~ ' spending' if r.spend_cents > 0 else 'Lowers spending by ' ~ (-r.spend_cents | eur) if r.spend_cents < 0 else 'Counts as ' ~ (r.income_cents | eur) ~ ' income' if r.income_cents else 'Not counted in your statistics' %}
+{% set needs_cat = (not r.kind and r.amount_cents != 0) or r.kind == 'refund' or (r.kind == 'reimbursable' and (r.my_share_cents or 0) > 0) %}
+{% set is_inc = not r.kind and r.amount_cents > 0 %}
+<tr id="t{{ r.id }}" class="{{ 'off' if not r.spend_cents and not r.income_cents }}" data-id="{{ r.id }}" data-date="{{ r.date }}" data-name="{{ r.counterparty or '(no name)' }}" data-purpose="{{ r.purpose }}"
+    data-meta="{{ r.date | day }} {{ r.date[:4] }} · {{ r.acct }}" data-amount="{{ r.amount_cents }}" data-spend="{{ r.spend_cents }}" data-income="{{ r.income_cents }}"
+    data-money="{{ '+' if r.amount_cents > 0 }}{{ r.amount_cents | money_cur(cur) }}{% if cur != 'EUR' and r.eur_cents is not none %} ({{ r.eur_cents | eur }}){% endif %}" data-counts="{{ counts }}"
+    data-kind="{{ r.kind or '' }}" data-category="{{ r.category or '' }}" data-auto="{{ r.auto or '' }}" data-share="{{ ('%.2f' % (r.my_share_cents / 100)).replace('.', ',') if r.my_share_cents is not none }}">
+  <td class="who"><span class="mono">{{ (r.counterparty or '?')[:1] | upper }}</span><div><button type="button" class="name">{{ r.counterparty or '(no name)' }}</button><small>{{ r.acct }}{{ ' · ' ~ r.purpose if r.purpose }}</small></div></td>
+  <td class="tag-cell">
+    {% if r.kind %}<span class="pill kind {{ 'auto' if r.auto and not r.category }}" {% if r.auto and not r.category %}title="Auto-labeled, not checked yet"{% endif %}>{{ kinds[r.kind] }}</span>{% endif %}
+    {% if r.category %}<span class="pill {{ 'inc ' if is_inc }}{{ 'auto' if r.auto }}" {% if r.auto %}title="Auto-labeled, not checked yet"{% endif %}>{{ r.category }}</span>
+    {% elif is_inc %}<span class="pill inc">Income</span><span class="pill none">Add category</span>
+    {% elif needs_cat %}<span class="pill none">Add category</span>{% endif %}
+    {% if r.auto %}<button type="button" class="ok" data-confirm title="Looks right" aria-label="Confirm label">&#10003;</button>{% endif %}
+  </td>
+  <td class="n"><span class="amt {{ 'in' if r.amount_cents > 0 }}">{{ '+' if r.amount_cents > 0 }}{{ r.amount_cents | money_cur(cur) }}</span>
+    {% if cur != 'EUR' and r.eur_cents is not none %}<small>≈ {{ r.eur_cents | eur }}</small>{% endif %}
+    {% if not r.spend_cents and not r.income_cents %}<small>not counted</small>{% elif r.kind == 'reimbursable' %}<small>my share {{ r.spend_cents | eur }}</small>{% endif %}</td>
+</tr>
+{% endfor %}

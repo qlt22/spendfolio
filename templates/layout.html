@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spendfolio</title>
+<link rel="preload" href="{{ url_for('static', filename='fonts/geist.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+<header>
+  <a class="brand" href="/"><i></i>Spendfolio</a>
+  <nav>
+    <a href="/" class="{{ 'on' if request.path == '/' }}">Overview</a>
+    <a href="/networth" class="{{ 'on' if request.path == '/networth' }}">Net Worth</a>
+    <a href="/transactions" class="{{ 'on' if request.path == '/transactions' and not request.args.review }}">Transactions</a>
+    <a href="/transactions?review=1" class="{{ 'on' if request.args.review }}" title="{{ unchecked }} auto-labeled, unchecked">To review <span id="badge" class="badge" {{ 'hidden' if not unchecked }}>{{ unchecked }}</span></a>
+    <a href="/accounts" class="{{ 'on' if request.path == '/accounts' }}" {% if expiring %}title="{{ expiring }} bank consent(s) expiring soon"{% endif %}>Accounts{% if expiring %} <span class="badge warn">{{ expiring }}</span>{% endif %}</a>
+  </nav>
+  <div class="header-right">
+    {% if can_sync or sync_running %}
+      <button type="button" id="sync-all" class="sync-btn {{ 'spinning' if sync_running }}" data-running="{{ '1' if sync_running else '' }}" title="Sync all connected accounts">
+        <span class="sync-ico" aria-hidden="true">&#8635;</span><span>{{ 'Syncing…' if sync_running else 'Sync' }}</span>
+      </button>
+    {% endif %}
+  </div>
+</header>
+<main>{% block body %}{% endblock %}</main>
+<div id="toast" role="status"><span></span><button type="button">Undo</button></div>
+<div id="tip" role="tooltip"></div>
+</html>

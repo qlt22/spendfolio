@@ -1,0 +1,111 @@
+{% extends "layout.html" %}
+{% block body %}
+{% macro money(c) %}{% set p = (c | eur).split(',') %}{{ p[0] }}<small>,{{ p[1] }}</small>{% endmacro %}
+
+<div class="head">
+  <div class="period"><h1>Net Worth</h1></div>
+  <a href="/accounts" class="ghost btn-link">Manage &amp; Sync Accounts</a>
+</div>
+
+<section class="hero">
+  <div class="hero-top">
+    <div>
+      <h3>Total net worth</h3>
+      <div class="big">{{ money(net_total) }}</div>
+      {% if cost_total > 0 %}
+        <div class="delta {{ 'down' if gain_total >= 0 else 'up' }}">
+          Investments {{ '+' if gain_total >= 0 }}{{ gain_total | eur }} ({{ '+' if gain_total >= 0 }}{{ (100 * gain_total / cost_total) | round(1) }}%)
+        </div>
+      {% else %}
+        <div class="delta">{{ accts | length }} connected account{{ 's' if accts | length != 1 }}</div>
+      {% endif %}
+    </div>
+    <dl class="stats">
+      <div><dt>Cash &amp; Savings</dt><dd>{{ cash_total | eur }}</dd></div>
+      <div><dt>Investments</dt><dd>{{ invested_total | eur }}</dd></div>
+      <div><dt>Credit Cards</dt><dd>{{ debt_total | eur }}</dd></div>
+      {% if reimb_has %}<div><dt><a href="/transactions?kind=reimb_all" class="stat-link" title="Net outstanding reimbursable balance">Owed to you (reimbursable)</a></dt><dd><a href="/transactions?kind=reimb_all" class="stat-link">{{ reimb_owed | eur }}</a></dd></div>{% endif %}
+    </dl>
+  </div>
+
+  {% if chart %}
+    <div class="plot">
+      {% for t in chart.ticks %}<div class="grid" style="bottom: {{ t.pct }}%"><span>{{ t.v | eur0 }}</span></div>{% endfor %}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+        <path class="area" d="{{ chart.area }}"/><path class="now" d="{{ chart.path }}"/>
+      </svg>
+      <span class="dot" style="left: {{ chart.end[0] }}%; bottom: {{ chart.end[1] }}%"></span>
+      <div class="hits">{% for p in chart.points %}<i data-tip="{{ p.tip }}" style="--y: {{ p.y }}%" class="has"></i>{% endfor %}</div>
+    </div>
+    <div class="xaxis">{% for p in chart.points %}<span>{{ p.label if p.tick }}</span>{% endfor %}</div>
+    <div class="hero-foot">
+      <span></span>
+      <details class="twin"><summary>Table</summary>
+        <table><tr><th>Date</th><th class="n">Cash</th><th class="n">Investments</th><th class="n">Net Worth</th></tr>
+        {% for p in chart.points %}<tr><td>{{ p.date }}</td><td class="n">{{ p.cash | eur }}</td><td class="n">{{ p.invested | eur }}</td><td class="n">{{ p.net | eur }}</td></tr>{% endfor %}</table>
+      </details>
+    </div>
+  {% else %}
+    <p class="hero-note">Sync your accounts over multiple days to build your net worth timeline.</p>
+  {% endif %}
+</section>
+
+<div class="nw-grid">
+  <section class="panel nw-panel">
+    <h2>Portfolio Holdings</h2>
+    {% if holdings %}
+      <div class="holdings-list">
+        {% for h in holdings %}
+          {% set gain = h.value_cents - h.cost_cents %}
+          {% set pct = (100 * gain / h.cost_cents) if h.cost_cents > 0 else 0 %}
+          <div class="holding">
+            <div class="h-top">
+              <div class="h-name">
+                <b>{{ h.name }}</b>
+                <small>{{ h.isin }} · {{ '%.4g' % h.qty }} shares{% for b in h.brokers %} <span class="pill">{{ b }}</span>{% endfor %}</small>
+              </div>
+              <div class="n">
+                <div class="amt">{{ h.value_cents | eur }}</div>
+                <small class="{{ 'in' if gain >= 0 else 'neg' }}">{{ '+' if gain >= 0 }}{{ gain | eur }} ({{ '+' if gain >= 0 }}{{ pct | round(1) }}%)</small>
+              </div>
+            </div>
+            <span class="track"><i style="width: {{ [100 * h.value_cents / holding_top, 0] | max }}%"></i></span>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="quiet">No investment holdings synced yet. Run Trade Republic sync or Scalable Capital sync from <a href="/accounts" class="link">Accounts</a>.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel nw-panel">
+    <h2>Accounts &amp; Balances</h2>
+    {% if accts %}
+      {% for a in accts %}
+        {% set inv = inv_by_acct.get(a.id, 0) %}
+        <a class="item" href="/transactions?account={{ a.id }}">
+          <span class="mono">{{ a.name[:1] | upper }}</span>
+          <span class="iname">
+            <b>{{ a.name }}</b>
+            <small>{{ acct_types.get(a.type, a.type) }}{% if a.currency and a.currency != 'EUR' %} · {{ a.currency }}{% endif %}{% if a.last_synced_at %} · synced {{ a.last_synced_at[:10] }}{% endif %}</small>
+          </span>
+          <span class="n">
+            {% if a.balance_cents is not none %}
+              <span class="amt {{ 'neg' if a.eur_balance_cents and a.eur_balance_cents < 0 }}">{{ a.balance_cents | money_cur(a.currency) }}</span>
+              {% if a.currency and a.currency != 'EUR' and a.eur_balance_cents is not none %}<small>≈ {{ a.eur_balance_cents | eur }}</small>{% endif %}
+            {% elif inv %}
+              <span class="amt">{{ inv | eur }}</span>
+            {% else %}
+              <small>No balance yet</small>
+            {% endif %}
+            {% if inv and a.balance_cents is not none %}<small>+ {{ inv | eur }} invested</small>{% endif %}
+          </span>
+        </a>
+      {% endfor %}
+    {% else %}
+      <p class="quiet">No accounts yet. Connect your banks on the <a href="/accounts" class="link">Accounts</a> page.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

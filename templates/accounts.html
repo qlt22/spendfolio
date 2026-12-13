@@ -1,0 +1,225 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="head">
+  <div class="period"><h1>Accounts &amp; Sync</h1></div>
+  {% if can_sync %}
+    <form method="post" action="/accounts/sync-all"><button type="submit" class="confirm-all">Sync Automatic ({{ auto_count }})</button></form>
+  {% endif %}
+</div>
+
+{% if msg %}<div class="banner ok-banner">{{ msg }}</div>{% endif %}
+{% if err %}<div class="banner err-banner">{{ err }}</div>{% endif %}
+{% if not err and sync_state.error %}<div class="banner err-banner">{{ sync_state.error }}</div>{% endif %}
+{% if not msg and sync_state.summary %}<div class="banner ok-banner">{{ sync_state.summary }}</div>{% endif %}
+
+<section class="panel nw-panel guide-panel">
+  <div class="panel-head">
+    <h2>{{ 'Needs Your Input (' ~ (queue | length) ~ ')' if queue else 'All Accounts Up to Date' }}</h2>
+    <small>{{ auto_count }} account{{ 's' if auto_count != 1 }} sync automatically with one click</small>
+  </div>
+  {% if queue %}
+    <ol class="guide-list">
+      {% for step in queue %}
+        <li class="guide-step {{ 'active' if loop.first }}">
+          <span class="step-num">{{ loop.index }}</span>
+          <div class="step-body">
+            <b>{{ step.title }}</b>
+            <small>{{ step.detail }}</small>
+          </div>
+          <div class="step-action">
+            {% if step.kind == 'psd2' %}
+              <form method="post" action="/accounts/connect">
+                <input type="hidden" name="aspsp_name" value="{{ step.aspsp }}">
+                <input type="hidden" name="aspsp_country" value="{{ step.country }}">
+                <button type="submit" class="confirm-all">Reconnect</button>
+              </form>
+            {% elif step.kind == 'tr' %}
+              {% if tr_token %}
+                <form method="post" action="/accounts/tr-finish" class="inline-form">
+                  <input type="hidden" name="token" value="{{ tr_token }}">
+                  <input name="code" placeholder="6-digit code" autocomplete="one-time-code" class="pin-in" required autofocus>
+                  <button type="submit" class="confirm-all">Finish &amp; Sync</button>
+                </form>
+              {% else %}
+                <form method="post" action="/accounts/tr-start" class="inline-form">
+                  {% if tr_phone %}
+                    <input type="hidden" name="phone" value="{{ tr_phone }}">
+                  {% else %}
+                    <input name="phone" placeholder="+49176..." autocomplete="tel" required>
+                  {% endif %}
+                  <input name="pin" type="password" inputmode="numeric" placeholder="TR PIN" autocomplete="off" class="pin-in" {{ 'autofocus' if loop.first }} required>
+                  <button type="submit" class="confirm-all">Continue</button>
+                </form>
+              {% endif %}
+            {% elif step.kind == 'scalable' %}
+              {% if sync_state.sc_url %}
+                <a href="{{ sync_state.sc_url }}" target="_blank" rel="noopener" class="confirm-all">Approve ({{ sync_state.sc_code }}) &#8599;</a>
+              {% else %}
+                <form method="post" action="/accounts/scalable-login"><button type="submit" class="confirm-all">Start Login</button></form>
+              {% endif %}
+            {% elif step.kind == 'card' %}
+              {% if step.provider == 'tfbank' and not tf_saved %}
+                <form method="post" action="/accounts/sync-card/tfbank" class="inline-form">
+                  <input name="customer_id" placeholder="Kundennummer" inputmode="numeric" required>
+                  <input name="dob" placeholder="TT.MM.JJJJ" inputmode="numeric" class="dob-in" required>
+                  <button type="submit" class="confirm-all" {{ 'disabled' if not pw_ready }}>Save &amp; Open</button>
+                </form>
+              {% else %}
+                <form method="post" action="/accounts/sync-card/{{ step.provider }}">
+                  <button type="submit" class="confirm-all" {{ 'disabled' if not pw_ready }}>{{ 'Sync TF Bank (SMS)' if step.provider == 'tfbank' else 'Open ' ~ step.title }}</button>
+                </form>
+              {% endif %}
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="quiet">Nothing needs a login or refresh right now. Click <b>Sync</b> in the top-right corner anytime to pull fresh transactions &amp; balances.</p>
+  {% endif %}
+</section>
+
+<div class="acct-grid">
+  <section class="panel nw-panel">
+    <div class="panel-head">
+      <h2>Connected Accounts</h2>
+      {% if eb_ready %}
+        <form method="post" action="/accounts/sync-psd2"><button type="submit" class="ghost">Sync PSD2</button></form>
+      {% endif %}
+    </div>
+    {% if accts %}
+      {% for a in accts %}
+        <div class="acct-row">
+          <span class="mono">{{ a.name[:1] | upper }}</span>
+          <div class="iname">
+            <b><a href="/transactions?account={{ a.id }}">{{ a.name }}</a></b>
+            <small>
+              {{ acct_types.get(a.type, a.type) }} · {{ a.currency }} · {{ a.tx_count }} tx
+              {% if a.last_synced_at %} · synced {{ a.last_synced_at[:10] }}{% endif %}
+            </small>
+          </div>
+          <div class="acct-badges">
+            {% if a.consent_days is not none %}
+              {% if a.consent_days <= 0 %}<span class="pill warn-bad">Consent expired</span>
+              {% elif a.consent_days <= 14 %}<span class="pill warn">Expires in {{ a.consent_days }}d</span>
+              {% else %}<span class="pill">Auto · {{ a.consent_days }}d left</span>{% endif %}
+            {% endif %}
+            <span class="n">
+              {% if a.balance_cents is not none %}
+                <span class="amt">{{ a.balance_cents | money_cur(a.currency) }}</span>
+              {% endif %}
+              {% if a.inv_cents %}<small>{{ a.inv_cents | eur }} portfolio</small>{% endif %}
+            </span>
+            <form method="post" action="/accounts/delete/{{ a.id }}" data-acct="{{ a.name }}">
+              <button type="submit" class="del-btn" title="Delete account" aria-label="Delete {{ a.name }}">&times;</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="quiet">No accounts connected yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel nw-panel">
+    <h2>Add / Manual Refresh</h2>
+    {% if eb_ready %}
+      <div class="preset-row">
+        {% for p in eb_presets %}
+          <form method="post" action="/accounts/connect">
+            <input type="hidden" name="aspsp_name" value="{{ p.name }}">
+            <input type="hidden" name="aspsp_country" value="{{ p.country }}">
+            <button type="submit" class="pill-btn">+ {{ p.label }}</button>
+          </form>
+        {% endfor %}
+      </div>
+      <form method="post" action="/accounts/connect" class="inline-form">
+        <input name="aspsp_name" placeholder="Other EU bank (e.g. ING, DKB)" required>
+        <input name="aspsp_country" value="DE" maxlength="2" class="short-in" aria-label="Country code">
+        <button type="submit" class="ghost">Connect</button>
+      </form>
+    {% else %}
+      <form method="post" action="/accounts/eb-config" class="stack-form">
+        <label>Enable Banking App ID <input name="app_id" placeholder="Paste App ID from enablebanking.com/cp" required></label>
+        <label>RSA Private Key (PEM) <textarea name="private_key" rows="4" placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----" required></textarea></label>
+        <button type="submit" class="primary">Save to OS Keyring</button>
+      </form>
+    {% endif %}
+
+    <div class="connector-list manual-list">
+      <div class="conn-item">
+        <div><b>Trade Republic</b><small>{{ 'Session active' if tr_has_session else 'PIN + phone confirm' }}</small></div>
+        {% if tr_has_session %}
+          <form method="post" action="/accounts/tr-sync"><button type="submit" class="ghost">Sync TR</button></form>
+        {% else %}
+          <a href="/accounts?tr_login=1" class="ghost btn-link">Log in</a>
+        {% endif %}
+      </div>
+      <div class="conn-item">
+        <div><b>Scalable Capital</b><small>{{ 'Session active' if sc_logged_in else 'Read-only browser approval' }}</small></div>
+        {% if sc_ready and sc_logged_in %}
+          <form method="post" action="/accounts/sync-scalable"><button type="submit" class="ghost">Sync Scalable</button></form>
+        {% elif sc_ready %}
+          <form method="post" action="/accounts/scalable-login"><button type="submit" class="ghost">Log in</button></form>
+        {% else %}
+          <span class="pill">Install <code>sc</code></span>
+        {% endif %}
+      </div>
+      <div class="conn-item">
+        <div><b>Credit Cards</b><small>Browser window (load older months, then close)</small></div>
+        <div class="btn-group">
+          <form method="post" action="/accounts/sync-card/hanseatic"><button type="submit" class="ghost" {{ 'disabled' if not pw_ready }}>Hanseatic</button></form>
+          <form method="post" action="/accounts/sync-card/tfbank"><button type="submit" class="ghost" {{ 'disabled' if not pw_ready }}>TF Bank</button></form>
+        </div>
+      </div>
+    </div>
+
+    {% if eb_ready %}
+      <details class="tr-login">
+        <summary>Stuck on bank redirect? Paste callback URL</summary>
+        <form method="post" action="/accounts/eb-manual-callback" class="inline-form conn-form">
+          <input name="callback_url" placeholder="https://127.0.0.1:5000/callback?code=…" required>
+          <button type="submit" class="ghost">Finish</button>
+        </form>
+      </details>
+    {% endif %}
+  </section>
+
+  <section class="panel nw-panel full-span">
+    <h2>Own Names &amp; Categories</h2>
+    <div class="settings-split">
+      <div>
+        <p class="hint">Any 2+ parts of your own name match internal transfers automatically.</p>
+        <div class="chip-row">
+          {% for name in own_names %}
+            <form method="post" action="/accounts/own-name" class="chip-form">
+              <input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{ name }}">
+              <span class="pill">{{ name }} <button type="submit" aria-label="Remove {{ name }}">&times;</button></span>
+            </form>
+          {% else %}
+            <small>No own names registered yet.</small>
+          {% endfor %}
+        </div>
+        <form method="post" action="/accounts/own-name" class="inline-form">
+          <input name="name" placeholder="Add full name or alias" required>
+          <button type="submit" class="ghost">Add</button>
+        </form>
+      </div>
+      <div>
+        <p class="hint">Merge a duplicate or custom category into another, or remove it.</p>
+        <form method="post" action="/accounts/category-cleanup" class="inline-form">
+          <select name="from_cat" required aria-label="Category to merge or remove">
+            <option value="">Pick category…</option>
+            {% for c in cat_counts %}<option value="{{ c.name }}">{{ c.name }} ({{ c.n }})</option>{% endfor %}
+          </select>
+          <select name="to_cat" aria-label="Target category">
+            <option value="">Remove category</option>
+            {% for c in all_categories %}<option value="{{ c }}">&rarr; {{ c }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="ghost">Apply</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "layout.html" %}
+{% block body %}
+{% macro money(c) %}{% set p = (c | eur).split(',') %}{{ p[0] }}<small>,{{ p[1] }}</small>{% endmacro %}
+{% macro rank(name, cents, top, total, href) %}<a class="rank" href="{{ href }}"><span class="rname">{{ name }}</span><span class="n">{{ cents | eur }}{% if total > 0 %}<small>{{ (100 * cents / total) | round | int }}%</small>{% endif %}</span><span class="track"><i style="width: {{ [100 * cents / top, 0] | max if top > 0 else 0 }}%"></i></span></a>{% endmacro %}
+{% macro item(name, sub, cents, href) %}<a class="item" href="{{ href }}"><span class="mono">{{ (name or '?')[:1] | upper }}</span><span class="iname"><b>{{ name or '(no name)' }}</b><small>{{ sub }}</small></span><span class="n">{{ cents | eur }}</span></a>{% endmacro %}
+
+{% set keep = '&flow=income' if flow == 'income' else '' %}
+{% set tx = '/transactions?' ~ col ~ '=' ~ val ~ '&flow=' %}
+{% set list = tx ~ flow %}
+<div class="head">
+  <div class="period">
+    <h1>{{ title }}</h1>
+    {% if prev %}<a class="step" href="/?{{ prev }}{{ keep }}" aria-label="Previous">&#8249;</a>{% else %}<span class="step off">&#8249;</span>{% endif %}
+    {% if nxt %}<a class="step" href="/?{{ nxt }}{{ keep }}" aria-label="Next">&#8250;</a>{% else %}<span class="step off">&#8250;</span>{% endif %}
+  </div>
+  <div class="tabs"><a href="/?month={{ month_link }}{{ keep }}" class="{{ 'on' if month }}">Month</a><a href="/?year={{ year }}{{ keep }}" class="{{ 'on' if not month }}">Year</a></div>
+</div>
+
+<section class="hero">
+  <div class="hero-top">
+    <div>
+      <h3>{{ 'Spent so far' if month and chart.running else 'Spent' }}</h3>
+      <a class="big" href="{{ tx }}spend&sort=amount" title="Show everything counted as spending">{{ money(spent) }}</a>
+      {% if month and chart.same and chart.same > 0 and spent != chart.same %}{% set diff = spent - chart.same %}
+        <div class="delta {{ 'up' if diff > 0 else 'down' }}">{{ '↑' if diff > 0 else '↓' }} {{ (100 * diff / chart.same) | abs | round | int }}% {{ 'more' if diff > 0 else 'less' }} than {{ 'this point ' if chart.running }}last month</div>
+      {% elif month %}<div class="delta">{{ 'Day %d of %d' % (chart.day, chart.dim) if chart.running else 'Whole month' }}</div>
+      {% else %}<div class="delta">{{ chart.active }} month{{ 's' if chart.active != 1 }} with data</div>{% endif %}
+    </div>
+    <dl class="stats">
+      <div><dt>Income</dt><dd><a href="{{ tx }}income&sort=amount" class="stat-link" title="Show everything counted as income">{{ income | eur }}</a></dd></div>
+      <div><dt>Net</dt><dd>{{ (income - spent) | eur }}</dd></div>
+      {% if saved %}<div><dt>Savings rate</dt><dd>{{ saved }}</dd></div>{% endif %}
+      {% if month %}<div><dt>{{ 'On track for' if chart.running else 'Per day' }}</dt><dd>{{ (chart.projected if chart.running else chart.per_day) | eur }}</dd></div>
+      {% else %}<div><dt>Per month</dt><dd>{{ (spent // (chart.active or 1)) | eur }}</dd></div>{% endif %}
+      {% if reimb_has %}<div><dt><a href="/transactions?kind=reimb_all" class="stat-link" title="Net outstanding reimbursable balance">Owed to you (reimbursable)</a></dt><dd><a href="/transactions?kind=reimb_all" class="stat-link">{{ reimb_owed | eur }}</a></dd></div>{% endif %}
+    </dl>
+  </div>
+
+  <div class="plot">
+    {% for t in chart.ticks %}<div class="grid" style="bottom: {{ 100 * t / chart.top }}%"><span>{{ t | eur0 }}</span></div>{% endfor %}
+    {% if month %}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+        {% if chart.last %}<path class="then" d="{{ chart.last }}"/>{% endif %}
+        <path class="area" d="{{ chart.area }}"/><path class="now" d="{{ chart.cur }}"/>
+      </svg>
+      <span class="dot" style="left: {{ chart.end[0] }}%; bottom: {{ chart.end[1] }}%"></span>
+      <div class="hits">{% for p in chart.points %}<i data-tip="{{ p.tip }}" {% if p.y is not none %}style="--y: {{ p.y }}%" class="has"{% endif %}></i>{% endfor %}</div>
+    {% else %}
+      <div class="hits bars">{% for p in chart.points %}{% if p.month %}<a href="/?month={{ p.month }}{{ keep }}" class="{{ 'now' if p.now }}" style="--y: {{ p.h }}%" data-tip="{{ p.tip }}" aria-label="{{ p.tip | replace('\n', ', ') }}"><b style="height: {{ p.hs }}%"></b><b class="inc" style="height: {{ p.hi }}%"></b></a>{% else %}<span></span>{% endif %}{% endfor %}</div>
+    {% endif %}
+  </div>
+  <div class="xaxis">{% for p in chart.points %}<span>{{ p.label if not month or p.tick }}</span>{% endfor %}</div>
+
+  <div class="hero-foot">
+    {% if month and chart.last %}<div class="legend"><span><i class="key"></i>This month</span><span><i class="key then"></i>Last month</span></div>{% elif not month %}<div class="legend"><span><i class="key box"></i>Spending</span><span><i class="key box inc"></i>Income</span></div>{% else %}<span></span>{% endif %}
+    <details class="twin"><summary>Table</summary>
+      <table><tr><th>{{ chart.heads[0] }}</th>{% for h in chart.heads[1:] %}<th class="n">{{ h }}</th>{% endfor %}</tr>
+      {% for p in chart.points %}<tr><td>{{ p.label }}</td><td class="n">{{ (p.a | eur) if p.a is not none else '–' }}</td><td class="n">{{ (p.b | eur) if p.b is not none else '–' }}</td>{% if not month %}<td class="n">{{ (p.net | eur) if p.net is not none else '–' }}</td><td class="n">{{ p.saved or '–' }}</td>{% endif %}</tr>{% endfor %}</table>
+    </details>
+  </div>
+</section>
+
+{% set inc = flow == 'income' %}
+<div class="tabs flow"><a href="/?{{ col }}={{ val }}" data-keep class="{{ 'on' if not inc }}">Spending</a><a href="/?{{ col }}={{ val }}&flow=income" data-keep class="{{ 'on' if inc }}">Income</a></div>
+<div class="board">
+  <section class="panel categories"><h2>{{ 'Income categories' if inc else 'Categories' }}</h2>
+    {% for r in by_cat %}{{ rank(r.name, r.cents, by_cat[0].cents, total, list ~ '&category=' ~ (r.name | urlencode)) }}{% else %}<p class="quiet">No {{ 'income' if inc else 'spending' }} in this period.</p>{% endfor %}
+  </section>
+  <section class="panel"><h2>{{ 'Income sources' if inc else 'Top merchants' }}</h2>
+    {% for r in merchants %}{{ item(r.name, r.n ~ (' payment' if r.n == 1 else ' payments'), r.cents, list ~ '&q=' ~ (r.name | urlencode)) }}{% else %}<p class="quiet">Nothing yet.</p>{% endfor %}
+  </section>
+  <section class="panel"><h2>{{ 'Biggest inflows' if inc else 'Biggest expenses' }}</h2>
+    {% for r in biggest %}{{ item(r.name, r.date | day, r.cents, list ~ '&sort=amount#t' ~ r.id) }}{% else %}<p class="quiet">Nothing yet.</p>{% endfor %}
+  </section>
+  <section class="panel accounts"><h2>Accounts</h2>
+    <div>{% for r in by_acct %}{{ rank(r.name, r.cents, by_acct[0].cents, total, list ~ '&account=' ~ r.id) }}{% else %}<p class="quiet">Nothing yet.</p>{% endfor %}</div>
+  </section>
+</div>
+<p class="foot">Only your own money counts. Reimbursables count as your share, and repayments, transfers, card bills and investments are left out.</p>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "layout.html" %}
+{% block body %}
+{% set kind_dirs = {'reimbursable': 'out', 'refund': 'in', 'reimbursement': 'in', 'internal_transfer': 'both', 'card_payment': 'both', 'investment': 'both', 'verification': 'zero'} %}
+<div class="workspace">
+  <section class="listing">
+    <div class="toolbar">
+      <div class="tabs">
+        <a href="{{ url_for('transactions', **tabs) }}" class="{{ 'on' if not args.review and args.category != 'Uncategorized' }}">All</a>
+        <a href="{{ url_for('transactions', review=1, **tabs) }}" class="{{ 'on' if args.review }}">To review</a>
+        <a href="{{ url_for('transactions', **dict(tabs, category='Uncategorized')) }}" class="{{ 'on' if args.category == 'Uncategorized' }}">Uncategorized</a>
+      </div>
+      <form id="filters">
+        {% if args.review %}<input type="hidden" name="review" value="1">{% endif %}
+        {% if args.year %}<input type="hidden" name="year" value="{{ args.year }}">{% endif %}
+        <input id="search" type="search" name="q" value="{{ args.q or '' }}" placeholder="Search  /" aria-label="Search name or purpose">
+        <select name="flow" aria-label="Flow"><option value="">All flows</option><option value="spend" {{ 'selected' if args.flow == 'spend' }}>Spending</option><option value="income" {{ 'selected' if args.flow == 'income' }}>Income</option></select>
+        <select name="month" aria-label="Month"><option value="">Month</option>{% for m in months %}<option {{ 'selected' if args.month == m.month }}>{{ m.month }}</option>{% endfor %}</select>
+        <select name="account" aria-label="Account"><option value="">Account</option>{% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if args.account == a.id|string }}>{{ a.name }}</option>{% endfor %}</select>
+        <select name="category" aria-label="Category"><option value="">Category</option><option {{ 'selected' if args.category == 'Uncategorized' }}>Uncategorized</option>{% for c in categories %}<option {{ 'selected' if args.category == c }}>{{ c }}</option>{% endfor %}</select>
+        <select name="kind" aria-label="Count as"><option value="">Count as</option><option value="none" {{ 'selected' if args.kind == 'none' }}>Regular</option><option value="reimb_all" {{ 'selected' if args.kind == 'reimb_all' }}>Reimbursable &amp; Repayments</option>{% for k, v in kinds.items() %}<option value="{{ k }}" {{ 'selected' if args.kind == k }}>{{ v }}</option>{% endfor %}</select>
+        <select name="sort" aria-label="Sort"><option value="">Newest</option><option value="amount" {{ 'selected' if args.sort == 'amount' }}>Largest</option></select>
+      </form>
+      <button type="button" id="autolabel" class="ghost">Auto-categorize</button>
+    </div>
+    <div id="list" class="panel">
+      <div class="list-bar">
+        <div id="summary" data-total="{{ total }}" data-spend="{{ sum_spend }}" data-income="{{ sum_income }}">
+          <span>{{ total }} transaction{{ 's' if total != 1 }}</span>
+          {% if sum_spend %}<span class="sum-sep">·</span><span id="sum-spend">Spent <b>{{ sum_spend | eur }}</b></span>{% else %}<span class="sum-sep" hidden>·</span><span id="sum-spend" hidden></span>{% endif %}
+          {% if sum_income %}<span class="sum-sep">·</span><span id="sum-income">Income <b class="in">{{ sum_income | eur }}</b></span>{% else %}<span class="sum-sep" hidden>·</span><span id="sum-income" hidden></span>{% endif %}
+          {% set sum_net = sum_income - sum_spend %}
+          {% if sum_spend and sum_income %}<span class="sum-sep">·</span><span id="sum-net">Net <b class="{{ 'in' if sum_net >= 0 else 'neg' }}">{{ '+' if sum_net > 0 }}{{ sum_net | eur }}</b></span>{% else %}<span class="sum-sep" hidden>·</span><span id="sum-net" hidden></span>{% endif %}
+          <span class="sum-sep" id="reimb-sep" {{ 'hidden' if not reimb_has }}>·</span><a id="sum-reimb" href="/transactions?kind=reimb_all" class="reimb-link" {{ 'hidden' if not reimb_has }}>Owed to you (reimbursable) <b>{{ reimb_owed | eur }}</b></a>
+        </div>
+        {% if args.review and total %}<button type="button" id="confirm-all" class="confirm-all" data-count="{{ total }}">Confirm all ({{ total }})</button>{% endif %}
+      </div>
+      <table>
+        <colgroup><col><col class="c-tag"><col class="c-amt"></colgroup>
+        <thead class="sr"><tr><th>Transaction</th><th>Label</th><th>Amount</th></tr></thead>
+        <tbody>{% include "_rows.html" %}</tbody>
+      </table>
+      {% if not rows %}<p class="empty">{{ 'All checked. Nothing left to review.' if args.review else 'No transactions match these filters.' }}</p>{% endif %}
+      {% if page * size < total %}<a id="more" href="{{ url_for('transactions', page=page+1, **args) }}">Show more ({{ total - page * size }} left)</a>{% endif %}
+    </div>
+  </section>
+
+  <aside id="inspector" class="panel" aria-label="Edit transaction">
+    <button type="button" id="close" aria-label="Close">&times;</button>
+    <p class="none-picked">Select a transaction to label it.</p>
+    <div class="picked">
+      <small id="i-meta"></small>
+      <div class="i-head">
+        <h2 id="i-name"></h2>
+        <button type="button" id="add-own" class="mini-btn" title="Add this counterparty to your own names so transfers are auto-labeled">+ Own name</button>
+      </div>
+      <div id="i-money"></div>
+      <p id="i-counts"></p>
+      <p id="i-purpose"></p>
+
+      <h3>Count as</h3>
+      <div id="kinds">
+        <button type="button" data-kind="" data-dir="both"><span id="regular">Spending</span><kbd>1</kbd></button>
+        {% for k, v in kinds.items() %}<button type="button" data-kind="{{ k }}" data-dir="{{ kind_dirs[k] }}"><span>{{ v }}</span><kbd>{{ loop.index + 1 }}</kbd></button>{% endfor %}
+      </div>
+      <div id="share-box">
+        <label>My share of this <span><input id="share" inputmode="decimal" placeholder="0,00" autocomplete="off"> €</span></label>
+        <small id="share-hint">0 € counts as your spending. Enter your share to categorize.</small>
+      </div>
+
+      <div id="cat-section">
+        <h3><span id="cat-title">Category</span> <kbd>C</kbd></h3>
+        <input id="cat" placeholder="Search or add new" autocomplete="off" aria-label="Search or add category">
+        <div id="cats">{% for c in spend_categories %}<button type="button" data-cat="{{ c }}" data-scope="spend">{{ c }}</button>{% endfor %}{% for c in income_categories %}<button type="button" data-cat="{{ c }}" data-scope="income">{{ c }}</button>{% endfor %}</div>
+      </div>
+
+      <button type="button" id="next" class="primary"><span>Next</span><kbd>Enter</kbd></button>
+      <p class="keys"><kbd>&uarr;</kbd><kbd>&darr;</kbd> move &nbsp; <kbd>1</kbd>–<kbd>6</kbd> count as &nbsp; <kbd>Z</kbd> undo</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}
