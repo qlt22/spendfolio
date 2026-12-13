@@ -61,7 +61,7 @@ Flask, plain SQL on SQLCipher, and vanilla JavaScript, with no ORM and no build 
 
 ```sh
 .venv/bin/pip install -e ".[cards]" && .venv/bin/playwright install chromium   # only for TF Bank and Hanseatic
-.venv/bin/python app.py    # https://127.0.0.1:5000
+./run.sh    # https://127.0.0.1:5000
 ```
 
 The browser warns once about the self-signed certificate. Then open **Accounts** to connect your sources. PSD2 banks need a free Enable Banking application with `https://127.0.0.1:5000/callback` as its redirect URL.
