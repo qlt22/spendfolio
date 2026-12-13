@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = ["flask>=3.1", "sqlcipher3-binary>=0.6", "keyring>=25", "pytr>=0.4", "cryptography>=42", "requests>=2.31"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["playwright>=1.45", "pytest", "ruff"]
 cards = ["playwright>=1.45"]
 
 [build-system]

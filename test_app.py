@@ -946,3 +946,23 @@ def test_tr_session_survives_being_offline(client, monkeypatch):
     with pytest.raises(requests.ConnectionError):
         tr_sync._restore_session()
     assert tr_sync.has_session()
+
+
+def test_card_login_prefers_installed_browser_and_downloads_only_without_one(tmp_path, monkeypatch):
+    playwright = pytest.importorskip("playwright.sync_api")
+    from types import SimpleNamespace
+    import card_sync
+
+    bundled, downloads = tmp_path / "chromium", []
+    monkeypatch.setattr(card_sync.subprocess, "run", lambda cmd, check: (downloads.append(cmd), bundled.touch()))
+
+    def open_with(*installed):
+        def launch(headless, channel=None):
+            if channel in installed or (channel is None and bundled.exists()):
+                return channel or "chromium"
+            raise playwright.Error("not found")
+        return card_sync._launch(SimpleNamespace(chromium=SimpleNamespace(launch=launch, executable_path=str(bundled))))
+
+    assert open_with("chrome", "msedge") == "chrome" and open_with("msedge") == "msedge" and not downloads
+    assert open_with() == "chromium" and len(downloads) == 1
+    assert open_with() == "chromium" and len(downloads) == 1  # already downloaded

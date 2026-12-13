@@ -936,7 +936,7 @@ def sync_card_route(provider):
         except ValueError as e:
             return _accounts_redirect(str(e), err=True)
     if not card_sync.is_installed():
-        return _accounts_redirect("Install Playwright first: .venv/bin/pip install playwright && .venv/bin/playwright install chromium", err=True)
+        return _accounts_redirect("Install Playwright first: .venv/bin/python -m pip install playwright", err=True)
     if not _sync_lock.acquire(blocking=False):
         return _accounts_redirect("Another sync is already running.", err=True)
     name = card_sync.PROVIDERS[provider]["name"]

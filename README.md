@@ -60,11 +60,13 @@ Flask, plain SQL on SQLCipher, and vanilla JavaScript, with no ORM and no build 
 ## Use it with your own accounts
 
 ```sh
-.venv/bin/pip install -e ".[cards]" && .venv/bin/playwright install chromium   # only for TF Bank and Hanseatic
+.venv/bin/python -m pip install -e ".[cards]"   # only for TF Bank and Hanseatic
 ./run.sh    # https://127.0.0.1:5000
 ```
 
-The browser warns once about the self-signed certificate. Then open **Accounts** to connect your sources. PSD2 banks need a free Enable Banking application with `https://127.0.0.1:5000/callback` as its redirect URL.
+TF Bank and Hanseatic logins open in your installed Chrome or Edge. If you have neither, Spendfolio downloads Chromium the first time.
+
+Your browser warns once about the self-signed certificate. Then open **Accounts** to connect your sources. PSD2 banks need a free Enable Banking application with `https://127.0.0.1:5000/callback` as its redirect URL.
 
 Run `.venv/bin/python db.py` to print the database key, and keep a copy in a password manager: without it, the data can't be recovered.
 

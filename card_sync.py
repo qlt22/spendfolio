@@ -1,9 +1,11 @@
 """Interactive browser-login sync for credit cards without open PSD2 APIs (TF Bank, and Hanseatic Bank).
-Opens a visible Chromium window directly on the bank's official login page so YOU enter login + 2FA.
+Opens a clean window of your installed Chrome or Edge (or a downloaded Chromium) directly on the bank's official login page so YOU enter login + 2FA.
 Displays a live capture badge inside the window so you can scroll / load older months and see them captured before closing.
 No passwords or session cookies are ever stored on disk. Run: .venv/bin/python card_sync.py tfbank|hanseatic"""
 import hashlib
+from pathlib import Path
 import re
+import subprocess
 import sys
 
 import keyring
@@ -273,13 +275,26 @@ def _collect_json_items(payload) -> tuple[list[dict], int | None]:
     return items, bal
 
 
+def _launch(p):
+    """Open the installed Chrome or Edge with a clean temporary profile; download Chromium only if neither works."""
+    from playwright.sync_api import Error
+    for channel in ("chrome", "msedge"):
+        try:
+            return p.chromium.launch(channel=channel, headless=False)
+        except Error:
+            pass
+    if not Path(p.chromium.executable_path).exists():
+        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True)
+    return p.chromium.launch(headless=False)
+
+
 def sync_interactive(conn, provider_key: str) -> dict:
-    """Open an ephemeral Chromium window at the bank login page with a live capture HUD, wait for the user
+    """Open an ephemeral browser window at the bank login page with a live capture HUD, wait for the user
     to log in and browse/scroll all desired months of transactions, then save everything on window close."""
     if provider_key not in PROVIDERS:
         raise ValueError(f"Unknown card provider: {provider_key}")
     if not is_installed():
-        raise RuntimeError("Playwright is not installed. Run: .venv/bin/pip install playwright && .venv/bin/playwright install chromium")
+        raise RuntimeError("Playwright is not installed. Run: .venv/bin/python -m pip install playwright")
     from playwright.sync_api import sync_playwright
 
     cfg = PROVIDERS[provider_key]
@@ -287,7 +302,7 @@ def sync_interactive(conn, provider_key: str) -> dict:
     captured_bal: int | None = None
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False)
+        browser = _launch(p)
         context = browser.new_context()
         context.add_init_script(_HUD_INIT_SCRIPT)
         page = context.new_page()
