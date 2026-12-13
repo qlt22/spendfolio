@@ -4,7 +4,7 @@
 
 A local, encrypted dashboard that combines bank accounts, credit cards and brokers, and shows what you **really** spend.
 
-Adding up bank statements gives the wrong number: transfers between your own accounts look like spending, a credit card bill counts every purchase twice, and money you spent for someone else isn't yours. Spendfolio detects these cases, so your statistics only contain your own spending.
+Adding up bank statements gives the wrong number: transfers between your own accounts look like spending, a credit card bill counts every purchase twice, and money you spent for someone else isn't yours. Spendfolio recognizes transfers and card bills automatically and lets you mark what you paid for others, so your statistics only contain your own spending.
 
 ![Monthly overview](docs/overview.png)
 
